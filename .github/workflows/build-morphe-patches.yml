@@ -1,4 +1,4 @@
-name: Build EHVN Morphe patches from source
+name: Build ZaloXposed and Morphe patches from source
 
 on:
   workflow_dispatch:
@@ -8,22 +8,29 @@ permissions:
   packages: read
 
 jobs:
-  build-patches:
+  build-rootless-bundle:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Check source archive
-        run: test -f "morphe-patches-1.1.1.zip"
+      - name: Check source archives
+        run: |
+          test -f "ZaloXposed-1.1.1.zip"
+          test -f "native.zip"
+          test -f "morphe-patches-1.1.1.zip"
 
-      - name: Extract Morphe patches source
+      - name: Extract source archives
         run: |
           mkdir -p work
+          unzip -q "ZaloXposed-1.1.1.zip" -d work
+          unzip -q "native.zip" -d work/ZaloXposed-1.1.1/ZaloXposedNative
           unzip -q "morphe-patches-1.1.1.zip" -d work
-          test -d "work/morphe-patches-1.1.1"
+          test -f "work/ZaloXposed-1.1.1/gradlew"
+          test -f "work/ZaloXposed-1.1.1/ZaloXposedNative/arm64-v8a/libZaloXposedNative.so"
+          test -f "work/ZaloXposed-1.1.1/ZaloXposedNative/armeabi-v7a/libZaloXposedNative.so"
           test -f "work/morphe-patches-1.1.1/gradlew"
 
       - name: Set up Java 21
@@ -32,10 +39,54 @@ jobs:
           distribution: temurin
           java-version: '21'
 
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Install Android SDK packages
+        run: |
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager --install "platforms;android-37.2" "build-tools;37.0.0" "platform-tools"
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
 
-      - name: Build Morphe patch bundle
+      - name: Create temporary signing key for source-built module APK
+        working-directory: work/ZaloXposed-1.1.1
+        run: |
+          keytool -genkeypair -noprompt \
+            -storetype PKCS12 \
+            -keystore "$RUNNER_TEMP/zaloxposed-source-build.p12" \
+            -storepass temporary-build-pass \
+            -keypass temporary-build-pass \
+            -alias temporary-build \
+            -keyalg RSA -keysize 2048 -validity 3650 \
+            -dname "CN=ZaloXposed Source Build"
+          {
+            echo "signing.storeFile=$RUNNER_TEMP/zaloxposed-source-build.p12"
+            echo "signing.storePassword=temporary-build-pass"
+            echo "signing.keyAlias=temporary-build"
+            echo "signing.keyPassword=temporary-build-pass"
+          } > local.properties
+
+      - name: Build ZaloXposed release APK from source
+        working-directory: work/ZaloXposed-1.1.1
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --no-daemon --stacktrace assembleRelease \
+            -PversionCode=1 \
+            -PversionName=source-build
+          test -s app/build/outputs/apk/release/app-release.apk
+
+      - name: Embed the source-built ZaloXposed APK into Morphe patches
+        run: |
+          PATCH_DIR="work/morphe-patches-1.1.1/patches/src/main/resources/modules"
+          mkdir -p "$PATCH_DIR"
+          cp "work/ZaloXposed-1.1.1/app/build/outputs/apk/release/app-release.apk" \
+             "$PATCH_DIR/app-release.apk"
+          test -s "$PATCH_DIR/app-release.apk"
+          ls -lh "$PATCH_DIR/app-release.apk"
+
+      - name: Build Morphe patch bundle from source
         working-directory: work/morphe-patches-1.1.1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -44,15 +95,19 @@ jobs:
           chmod +x ./gradlew
           ./gradlew --no-daemon --stacktrace buildAndroid
 
-      - name: Verify patch bundle
+      - name: Verify outputs
         run: |
           find work/morphe-patches-1.1.1/patches/build/libs -maxdepth 1 -type f -name '*.mpp' -print -quit | grep -q .
+          test -s work/ZaloXposed-1.1.1/app/build/outputs/apk/release/app-release.apk
           ls -lh work/morphe-patches-1.1.1/patches/build/libs/*.mpp
+          ls -lh work/ZaloXposed-1.1.1/app/build/outputs/apk/release/app-release.apk
 
-      - name: Upload Morphe patch bundle
+      - name: Upload rootless-ready patch bundle
         uses: actions/upload-artifact@v4
         with:
-          name: EHVN-Morphe-Patches-1.1.1
-          path: work/morphe-patches-1.1.1/patches/build/libs/*.mpp
+          name: EHVN-Morphe-Patches-1.1.1-rootless-ready
+          path: |
+            work/morphe-patches-1.1.1/patches/build/libs/*.mpp
+            work/ZaloXposed-1.1.1/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 7
