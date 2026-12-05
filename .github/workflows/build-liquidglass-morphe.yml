@@ -39,6 +39,9 @@ jobs:
           grep -q 'ownerAnchor.setViewTreeLifecycleOwner(effectiveLifecycleOwner)' "$SOURCE_DIR/app/src/main/java/io/github/electroheavenvn/zaloxposed/hooks/ui/liquidglass/LiquidGlassOverlayManager.kt"
           grep -q 'ownerAnchor.setViewTreeSavedStateRegistryOwner(effectiveSavedStateOwner)' "$SOURCE_DIR/app/src/main/java/io/github/electroheavenvn/zaloxposed/hooks/ui/liquidglass/LiquidGlassOverlayManager.kt"
           grep -q 'matched Zalo main navigation' "$SOURCE_DIR/app/src/main/java/io/github/electroheavenvn/zaloxposed/hooks/ui/liquidglass/LiquidGlassOverlayManager.kt"
+          grep -q 'attaching glass even if tab slots are unavailable' "$SOURCE_DIR/app/src/main/java/io/github/electroheavenvn/zaloxposed/hooks/ui/liquidglass/LiquidGlassOverlayManager.kt"
+          grep -q 'ZaloActivity resumed; enabled=' "$SOURCE_DIR/app/src/main/java/io/github/electroheavenvn/zaloxposed/hooks/ui/liquidglass/LiquidGlassOverlayManager.kt"
+          grep -q 'first backdrop frame captured' "$SOURCE_DIR/app/src/main/java/io/github/electroheavenvn/zaloxposed/hooks/ui/liquidglass/LiquidGlassOverlayManager.kt"
 
           rm -rf "$SOURCE_DIR/ZaloXposedNative"
           mkdir -p "$SOURCE_DIR/ZaloXposedNative"
@@ -93,7 +96,7 @@ jobs:
           chmod +x ./gradlew
           ./gradlew --no-daemon --stacktrace assembleRelease \
             -PversionCode=1 \
-            -PversionName=1.1.1-liquidglass-preview
+            -PversionName=1.1.1-liquidglass-diagnostic
           test -s app/build/outputs/apk/release/app-release.apk
 
       - name: Verify Liquid Glass integration and official native payload
