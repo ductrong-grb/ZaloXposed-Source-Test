@@ -34,9 +34,10 @@ jobs:
 
           test -f "$SOURCE_DIR/app/src/main/java/io/github/electroheavenvn/zaloxposed/hooks/ui/liquidglass/LiquidGlassOverlayManager.kt"
           test -f "$SOURCE_DIR/app/src/main/java/io/github/electroheavenvn/zaloxposed/hooks/ui/LiquidGlassBottomNavigationHook.java"
-          grep -q 'lifecycle-runtime-ktx:2.11.1' "$SOURCE_DIR/app/build.gradle"
+          grep -q 'lifecycle-runtime:2.11.1' "$SOURCE_DIR/app/build.gradle"
           grep -q 'savedstate:1.5.0' "$SOURCE_DIR/app/build.gradle"
-          grep -q 'ViewTreeLifecycleOwner.set(ownerAnchor' "$SOURCE_DIR/app/src/main/java/io/github/electroheavenvn/zaloxposed/hooks/ui/liquidglass/LiquidGlassOverlayManager.kt"
+          grep -q 'ownerAnchor.setViewTreeLifecycleOwner(effectiveLifecycleOwner)' "$SOURCE_DIR/app/src/main/java/io/github/electroheavenvn/zaloxposed/hooks/ui/liquidglass/LiquidGlassOverlayManager.kt"
+          grep -q 'ownerAnchor.setViewTreeSavedStateRegistryOwner(effectiveSavedStateOwner)' "$SOURCE_DIR/app/src/main/java/io/github/electroheavenvn/zaloxposed/hooks/ui/liquidglass/LiquidGlassOverlayManager.kt"
           grep -q 'matched Zalo main navigation' "$SOURCE_DIR/app/src/main/java/io/github/electroheavenvn/zaloxposed/hooks/ui/liquidglass/LiquidGlassOverlayManager.kt"
 
           rm -rf "$SOURCE_DIR/ZaloXposedNative"
