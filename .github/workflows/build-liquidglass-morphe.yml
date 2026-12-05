@@ -34,6 +34,10 @@ jobs:
 
           test -f "$SOURCE_DIR/app/src/main/java/io/github/electroheavenvn/zaloxposed/hooks/ui/liquidglass/LiquidGlassOverlayManager.kt"
           test -f "$SOURCE_DIR/app/src/main/java/io/github/electroheavenvn/zaloxposed/hooks/ui/LiquidGlassBottomNavigationHook.java"
+          grep -q 'lifecycle-runtime-ktx:2.11.1' "$SOURCE_DIR/app/build.gradle"
+          grep -q 'savedstate:1.5.0' "$SOURCE_DIR/app/build.gradle"
+          grep -q 'ViewTreeLifecycleOwner.set(ownerAnchor' "$SOURCE_DIR/app/src/main/java/io/github/electroheavenvn/zaloxposed/hooks/ui/liquidglass/LiquidGlassOverlayManager.kt"
+          grep -q 'matched Zalo main navigation' "$SOURCE_DIR/app/src/main/java/io/github/electroheavenvn/zaloxposed/hooks/ui/liquidglass/LiquidGlassOverlayManager.kt"
 
           rm -rf "$SOURCE_DIR/ZaloXposedNative"
           mkdir -p "$SOURCE_DIR/ZaloXposedNative"
@@ -99,6 +103,8 @@ jobs:
           unzip -oq "$APK" 'classes*.dex' -d "$RUNNER_TEMP/liquidglass-dex"
           grep -R -a -q 'LiquidGlassOverlayManager' "$RUNNER_TEMP/liquidglass-dex"
           grep -R -a -q 'LiquidGlassBottomBar' "$RUNNER_TEMP/liquidglass-dex"
+          grep -R -a -q 'Compose lifecycle anchor' "$RUNNER_TEMP/liquidglass-dex"
+          grep -R -a -q 'matched Zalo main navigation' "$RUNNER_TEMP/liquidglass-dex"
 
           unzip -p "$APK" 'lib/arm64-v8a/libZaloXposedNative.so' > "$RUNNER_TEMP/apk-native.so"
           cmp "ZaloXposedNative/arm64-v8a/libZaloXposedNative.so" "$RUNNER_TEMP/apk-native.so"
@@ -106,10 +112,10 @@ jobs:
 
       - name: Embed the source-built module APK into Morphe patches
         run: |
-          PATCH_DIR="$PATCH_DIR/patches/src/main/resources/modules"
-          mkdir -p "$PATCH_DIR"
-          cp "$SOURCE_DIR/app/build/outputs/apk/release/app-release.apk" "$PATCH_DIR/app-release.apk"
-          test -s "$PATCH_DIR/app-release.apk"
+          PATCH_MODULES_DIR="$PATCH_DIR/patches/src/main/resources/modules"
+          mkdir -p "$PATCH_MODULES_DIR"
+          cp "$SOURCE_DIR/app/build/outputs/apk/release/app-release.apk" "$PATCH_MODULES_DIR/app-release.apk"
+          test -s "$PATCH_MODULES_DIR/app-release.apk"
 
       - name: Build Morphe patches
         working-directory: ${{ env.PATCH_DIR }}
