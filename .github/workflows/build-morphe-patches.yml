@@ -22,16 +22,32 @@ jobs:
           test -f "native.zip"
           test -f "morphe-patches-1.1.1.zip"
 
-      - name: Extract source archives
+      - name: Extract source archives and verify official native ABI layout
         run: |
+          set -euo pipefail
           mkdir -p work
           unzip -q "ZaloXposed-1.1.1.zip" -d work
           unzip -q "native.zip" -d work/ZaloXposed-1.1.1/ZaloXposedNative
           unzip -q "morphe-patches-1.1.1.zip" -d work
-          test -f "work/ZaloXposed-1.1.1/gradlew"
-          test -f "work/ZaloXposed-1.1.1/ZaloXposedNative/arm64-v8a/libZaloXposedNative.so"
-          test -f "work/ZaloXposed-1.1.1/ZaloXposedNative/armeabi-v7a/libZaloXposedNative.so"
-          test -f "work/morphe-patches-1.1.1/gradlew"
+
+          SOURCE="work/ZaloXposed-1.1.1"
+          NATIVE="$SOURCE/ZaloXposedNative"
+          PATCHES="work/morphe-patches-1.1.1"
+
+          test -f "$SOURCE/gradlew"
+          test -f "$PATCHES/gradlew"
+
+          # The official 1.1.1 APK contains ZaloXposedNative for arm64-v8a and x86_64 only.
+          # armeabi-v7a and x86 contain libdexkit.so, not libZaloXposedNative.so.
+          test -s "$NATIVE/arm64-v8a/libZaloXposedNative.so"
+          test -s "$NATIVE/x86_64/libZaloXposedNative.so"
+          test -s "$NATIVE/arm64-v8a/libdexkit.so"
+          test -s "$NATIVE/armeabi-v7a/libdexkit.so"
+          test -s "$NATIVE/x86/libdexkit.so"
+          test -s "$NATIVE/x86_64/libdexkit.so"
+
+          echo "Verified official native layout:"
+          find "$NATIVE" -maxdepth 2 -type f -name '*.so' -printf '%P %s bytes\n' | sort
 
       - name: Set up Java 21
         uses: actions/setup-java@v4
