@@ -1,0 +1,144 @@
+name: Build ZaloXposed nightly and Morphe rootless bundle
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  build-rootless-bundle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check source archives
+        run: |
+          test -s "ZaloXposed-nightly.zip"
+          test -s "native.zip"
+          test -s "morphe-patches-1.1.1.zip"
+
+      - name: Extract matching nightly source, native libraries, and Morphe patches
+        run: |
+          mkdir -p work
+          unzip -q "ZaloXposed-nightly.zip" -d work
+          unzip -q "native.zip" -d work/ZaloXposed-nightly/ZaloXposedNative
+          unzip -q "morphe-patches-1.1.1.zip" -d work
+
+          test -f "work/ZaloXposed-nightly/gradlew"
+          test -f "work/ZaloXposed-nightly/app/src/main/java/io/github/electroheavenvn/zaloxposed/hooks/BaseJavaHook.java"
+          test -f "work/ZaloXposed-nightly/app/src/main/java/io/github/electroheavenvn/zaloxposed/hooks/nativehook/BaseNativeHook.java"
+          test -f "work/ZaloXposed-nightly/ZaloXposedNative/arm64-v8a/libZaloXposedNative.so"
+          test -f "work/ZaloXposed-nightly/ZaloXposedNative/armeabi-v7a/libZaloXposedNative.so"
+
+          test -f "work/morphe-patches-1.1.1/gradlew"
+          grep -q 'BaseJavaHook.setModule(this)' \
+            "work/ZaloXposed-nightly/app/src/main/java/io/github/electroheavenvn/zaloxposed/ZaloXposedLoader.java"
+          grep -q 'BaseNativeHook.setModule(this)' \
+            "work/ZaloXposed-nightly/app/src/main/java/io/github/electroheavenvn/zaloxposed/ZaloXposedLoader.java"
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Install Android SDK packages
+        run: |
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager --install "platforms;android-37.2" "build-tools;37.0.0" "platform-tools"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Create temporary signing key
+        working-directory: work/ZaloXposed-nightly
+        run: |
+          keytool -genkeypair -noprompt \
+            -storetype PKCS12 \
+            -keystore "$RUNNER_TEMP/zaloxposed-nightly-source-build.p12" \
+            -storepass temporary-build-pass \
+            -keypass temporary-build-pass \
+            -alias temporary-build \
+            -keyalg RSA -keysize 2048 -validity 3650 \
+            -dname "CN=ZaloXposed Nightly Source Build"
+
+          {
+            echo "signing.storeFile=$RUNNER_TEMP/zaloxposed-nightly-source-build.p12"
+            echo "signing.storePassword=temporary-build-pass"
+            echo "signing.keyAlias=temporary-build"
+            echo "signing.keyPassword=temporary-build-pass"
+          } > local.properties
+
+      - name: Build matching ZaloXposed nightly APK from source
+        working-directory: work/ZaloXposed-nightly
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --no-daemon --stacktrace assembleRelease \
+            -PversionCode=1 \
+            -PversionName=nightly-source-build
+
+          test -s app/build/outputs/apk/release/app-release.apk
+
+      - name: Verify the Java API required by the native library is packaged
+        run: |
+          APK="work/ZaloXposed-nightly/app/build/outputs/apk/release/app-release.apk"
+          mkdir -p "$RUNNER_TEMP/nightly-dex"
+          unzip -oq "$APK" 'classes*.dex' -d "$RUNNER_TEMP/nightly-dex"
+
+          grep -R -a -q 'BaseJavaHook' "$RUNNER_TEMP/nightly-dex"
+          grep -R -a -q 'BaseNativeHook' "$RUNNER_TEMP/nightly-dex"
+
+      - name: Embed the matching nightly APK in Morphe patches
+        run: |
+          PATCH_DIR="work/morphe-patches-1.1.1/patches/src/main/resources/modules"
+          mkdir -p "$PATCH_DIR"
+          cp "work/ZaloXposed-nightly/app/build/outputs/apk/release/app-release.apk" \
+            "$PATCH_DIR/app-release.apk"
+          test -s "$PATCH_DIR/app-release.apk"
+
+      - name: Build Morphe patch bundle
+        working-directory: work/morphe-patches-1.1.1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_ACTOR: ${{ github.actor }}
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --no-daemon --stacktrace buildAndroid
+
+      - name: Verify the final MPP contains the matching nightly APK
+        run: |
+          APK="work/ZaloXposed-nightly/app/build/outputs/apk/release/app-release.apk"
+          MPP="$(find work/morphe-patches-1.1.1/patches/build/libs -maxdepth 1 -type f -name '*.mpp' | head -n 1)"
+
+          test -s "$APK"
+          test -n "$MPP"
+          test -s "$MPP"
+
+          unzip -l "$MPP" | grep -F 'modules/app-release.apk'
+          unzip -p "$MPP" 'modules/app-release.apk' > "$RUNNER_TEMP/mpp-app-release.apk"
+          cmp "$APK" "$RUNNER_TEMP/mpp-app-release.apk"
+
+          mkdir -p "$RUNNER_TEMP/mpp-dex"
+          unzip -oq "$RUNNER_TEMP/mpp-app-release.apk" 'classes*.dex' -d "$RUNNER_TEMP/mpp-dex"
+          grep -R -a -q 'BaseJavaHook' "$RUNNER_TEMP/mpp-dex"
+          grep -R -a -q 'BaseNativeHook' "$RUNNER_TEMP/mpp-dex"
+
+          sha256sum "$APK" "$RUNNER_TEMP/mpp-app-release.apk" "$MPP"
+
+      - name: Upload verified rootless bundle and source-built module APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZaloXposed-nightly-Morphe-verified
+          path: |
+            work/morphe-patches-1.1.1/patches/build/libs/*.mpp
+            work/ZaloXposed-nightly/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 7
